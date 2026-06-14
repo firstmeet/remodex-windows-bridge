@@ -1,21 +1,29 @@
 #!/usr/bin/env node
 // FILE: remodex.js
-// Purpose: CLI surface for foreground bridge runs, pairing reset, thread resume, and macOS service control.
+// Purpose: CLI surface for foreground bridge runs, pairing reset, thread resume, and platform service control.
 // Layer: CLI binary
 // Exports: none
 // Depends on: ../src
 
 const {
   getMacOSBridgeServiceStatus,
+  getWindowsBridgeServiceStatus,
   printMacOSBridgePairingQr,
   printMacOSBridgeServiceStatus,
+  printWindowsBridgePairingQr,
+  printWindowsBridgeServiceStatus,
   readBridgeConfig,
   resetMacOSBridgePairing,
+  resetWindowsBridgePairing,
   restartMacOSBridgeService,
+  restartWindowsBridgeService,
   runMacOSBridgeService,
+  runWindowsBridgeService,
   startBridge,
   startMacOSBridgeService,
+  startWindowsBridgeService,
   stopMacOSBridgeService,
+  stopWindowsBridgeService,
   resetBridgePairing,
   openLastActiveThread,
   watchThreadRollout,
@@ -24,15 +32,23 @@ const { version } = require("../package.json");
 
 const defaultDeps = {
   getMacOSBridgeServiceStatus,
+  getWindowsBridgeServiceStatus,
   printMacOSBridgePairingQr,
   printMacOSBridgeServiceStatus,
+  printWindowsBridgePairingQr,
+  printWindowsBridgeServiceStatus,
   readBridgeConfig,
   resetMacOSBridgePairing,
+  resetWindowsBridgePairing,
   restartMacOSBridgeService,
+  restartWindowsBridgeService,
   runMacOSBridgeService,
+  runWindowsBridgeService,
   startBridge,
   startMacOSBridgeService,
+  startWindowsBridgeService,
   stopMacOSBridgeService,
+  stopWindowsBridgeService,
   resetBridgePairing,
   openLastActiveThread,
   watchThreadRollout,
@@ -77,12 +93,13 @@ async function main({
   }
 
   if (command === "up") {
-    if (platform === "darwin") {
+    const service = resolvePlatformService(platform, deps);
+    if (service) {
       consoleImpl.log("[remodex] Starting bridge and pairing QR...");
-      const result = await deps.startMacOSBridgeService({
+      const result = await service.start({
         waitForPairing: true,
       });
-      deps.printMacOSBridgePairingQr({
+      service.printQr({
         pairingSession: result.pairingSession,
       });
       return;
@@ -98,25 +115,36 @@ async function main({
   }
 
   if (command === "run-service") {
-    deps.runMacOSBridgeService();
+    const service = resolvePlatformService(platform, deps);
+    assertServiceCommand(command, {
+      platform,
+      service,
+      consoleImpl,
+      exitImpl,
+    });
+    service.run();
     return;
   }
 
   if (command === "start") {
-    assertMacOSCommand(command, {
+    const service = resolvePlatformService(platform, deps);
+    assertServiceCommand(command, {
       platform,
+      service,
       consoleImpl,
       exitImpl,
     });
-    const result = await deps.startMacOSBridgeService();
+    const result = await service.start();
     emitResult({
       payload: {
         ok: true,
         currentVersion: version,
+        platform: service.platform,
         plistPath: result?.plistPath,
+        taskName: result?.taskName,
         pairingSession: sanitizePairingSessionForOutput(result?.pairingSession),
       },
-      message: "[remodex] macOS bridge service is running.",
+      message: `[remodex] ${service.displayName} bridge service is running.`,
       jsonOutput,
       consoleImpl,
     });
@@ -124,20 +152,24 @@ async function main({
   }
 
   if (command === "restart") {
-    assertMacOSCommand(command, {
+    const service = resolvePlatformService(platform, deps);
+    assertServiceCommand(command, {
       platform,
+      service,
       consoleImpl,
       exitImpl,
     });
-    const result = await deps.restartMacOSBridgeService();
+    const result = await service.restart();
     emitResult({
       payload: {
         ok: true,
         currentVersion: version,
+        platform: service.platform,
         plistPath: result?.plistPath,
+        taskName: result?.taskName,
         pairingSession: sanitizePairingSessionForOutput(result?.pairingSession),
       },
-      message: "[remodex] macOS bridge service restarted.",
+      message: `[remodex] ${service.displayName} bridge service restarted.`,
       jsonOutput,
       consoleImpl,
     });
@@ -145,44 +177,51 @@ async function main({
   }
 
   if (command === "qr" || command === "pair") {
-    assertMacOSCommand(command, {
+    const service = resolvePlatformService(platform, deps);
+    assertServiceCommand(command, {
       platform,
+      service,
       consoleImpl,
       exitImpl,
     });
-    const result = await deps.startMacOSBridgeService({
+    const result = await service.start({
       waitForPairing: true,
     });
     if (jsonOutput) {
       emitJson({
         ok: true,
         currentVersion: version,
+        platform: service.platform,
         plistPath: result?.plistPath,
-        pairingSession: result?.pairingSession,
+        taskName: result?.taskName,
+        pairingSession: sanitizePairingSessionForOutput(result?.pairingSession),
       });
       return;
     }
 
     consoleImpl.log("[remodex] Refreshing bridge pairing QR...");
-    deps.printMacOSBridgePairingQr({
+    service.printQr({
       pairingSession: result.pairingSession,
     });
     return;
   }
 
   if (command === "stop") {
-    assertMacOSCommand(command, {
+    const service = resolvePlatformService(platform, deps);
+    assertServiceCommand(command, {
       platform,
+      service,
       consoleImpl,
       exitImpl,
     });
-    deps.stopMacOSBridgeService();
+    service.stop();
     emitResult({
       payload: {
         ok: true,
         currentVersion: version,
+        platform: service.platform,
       },
-      message: "[remodex] macOS bridge service stopped.",
+      message: `[remodex] ${service.displayName} bridge service stopped.`,
       jsonOutput,
       consoleImpl,
     });
@@ -190,33 +229,36 @@ async function main({
   }
 
   if (command === "status") {
-    assertMacOSCommand(command, {
+    const service = resolvePlatformService(platform, deps);
+    assertServiceCommand(command, {
       platform,
+      service,
       consoleImpl,
       exitImpl,
     });
     if (jsonOutput) {
       emitJson({
-        ...sanitizeBridgeServiceStatusForOutput(deps.getMacOSBridgeServiceStatus()),
+        ...sanitizeBridgeServiceStatusForOutput(service.getStatus()),
         currentVersion: version,
       });
       return;
     }
-    deps.printMacOSBridgeServiceStatus();
+    service.printStatus();
     return;
   }
 
   if (command === "reset-pairing") {
     try {
-      if (platform === "darwin") {
-        deps.resetMacOSBridgePairing();
+      const service = resolvePlatformService(platform, deps);
+      if (service) {
+        service.resetPairing();
         emitResult({
           payload: {
             ok: true,
             currentVersion: version,
-            platform: "darwin",
+            platform: service.platform,
           },
-          message: "[remodex] Stopped the macOS bridge service and cleared the saved pairing state. Run `remodex up` to pair again.",
+          message: `[remodex] Stopped the ${service.displayName} bridge service and cleared the saved pairing state. Run \`remodex up\` to pair again.`,
           jsonOutput,
           consoleImpl,
         });
@@ -373,16 +415,51 @@ function sanitizePairingSessionForOutput(pairingSession) {
   };
 }
 
-function assertMacOSCommand(name, {
+function resolvePlatformService(platform, deps = defaultDeps) {
+  if (platform === "darwin") {
+    return {
+      platform: "darwin",
+      displayName: "macOS",
+      start: deps.startMacOSBridgeService,
+      restart: deps.restartMacOSBridgeService,
+      stop: deps.stopMacOSBridgeService,
+      getStatus: deps.getMacOSBridgeServiceStatus,
+      printStatus: deps.printMacOSBridgeServiceStatus,
+      printQr: deps.printMacOSBridgePairingQr,
+      resetPairing: deps.resetMacOSBridgePairing,
+      run: deps.runMacOSBridgeService,
+    };
+  }
+
+  if (platform === "win32") {
+    return {
+      platform: "win32",
+      displayName: "Windows",
+      start: deps.startWindowsBridgeService,
+      restart: deps.restartWindowsBridgeService,
+      stop: deps.stopWindowsBridgeService,
+      getStatus: deps.getWindowsBridgeServiceStatus,
+      printStatus: deps.printWindowsBridgeServiceStatus,
+      printQr: deps.printWindowsBridgePairingQr,
+      resetPairing: deps.resetWindowsBridgePairing,
+      run: deps.runWindowsBridgeService,
+    };
+  }
+
+  return null;
+}
+
+function assertServiceCommand(name, {
   platform = process.platform,
+  service = resolvePlatformService(platform),
   consoleImpl = console,
   exitImpl = process.exit,
 } = {}) {
-  if (platform === "darwin") {
+  if (service) {
     return;
   }
 
-  consoleImpl.error(`[remodex] \`${name}\` is only available on macOS. Use \`remodex up\` or \`remodex run\` for the foreground bridge on this OS.`);
+  consoleImpl.error(`[remodex] \`${name}\` is only available on macOS and Windows. Use \`remodex up\` or \`remodex run\` for the foreground bridge on this OS.`);
   exitImpl(1);
 }
 
@@ -393,5 +470,6 @@ function isVersionCommand(value) {
 module.exports = {
   isVersionCommand,
   main,
+  resolvePlatformService,
   runCli,
 };

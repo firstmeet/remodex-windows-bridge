@@ -1,0 +1,83 @@
+<local:PageBase
+    x:Class="RemodexWindows.Pages.DiagnosticsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RemodexWindows.Pages"
+    xmlns:models="using:RemodexWindows.Models">
+    <Grid x:Name="Root" AutomationProperties.AutomationId="DiagnosticsPageRoot" Style="{StaticResource PageRootStyle}" Padding="{StaticResource PagePadding}" RowSpacing="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Diagnostics" Style="{StaticResource TitleTextBlockStyle}" />
+            <CommandBar Grid.Column="1" Background="Transparent" DefaultLabelPosition="Right">
+                <AppBarButton Icon="Refresh" Label="Run checks" AutomationProperties.Name="Run checks" IsEnabled="{Binding CanRunCommand}" Click="Refresh_Click" />
+                <AppBarButton Icon="OpenFile" Label="Open" AutomationProperties.Name="Open" AutomationProperties.AutomationId="OpenDiagnosticButton" Click="OpenDiagnostic_Click" />
+                <AppBarButton Icon="Copy" Label="Copy detail" AutomationProperties.Name="Copy detail" AutomationProperties.AutomationId="CopyDiagnosticButton" Click="CopyDiagnostic_Click" />
+                <AppBarButton Icon="Copy" Label="Copy bundle" AutomationProperties.Name="Copy bundle" AutomationProperties.AutomationId="CopyDiagnosticBundleButton" Click="CopyDiagnosticBundle_Click" />
+            </CommandBar>
+        </Grid>
+
+        <ListView
+            Grid.Row="1"
+            ItemsSource="{Binding Diagnostics}"
+            SelectedItem="{Binding SelectedDiagnostic, Mode=TwoWay}"
+            SelectionMode="Single">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:DiagnosticEntry">
+                    <StackPanel Padding="8,12" Spacing="4">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind State}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <TextBlock Text="{x:Bind Detail}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock
+            Grid.Row="1"
+            Text="No diagnostics have been collected yet."
+            Visibility="{Binding DiagnosticsEmptyVisibility}"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <TextBox
+            Grid.Row="2"
+            Header="Selected detail"
+            Text="{Binding SelectedDiagnosticDetail}"
+            IsReadOnly="True"
+            AcceptsReturn="True"
+            TextWrapping="Wrap"
+            MinHeight="88" />
+
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="760" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="Narrow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="Root.Padding" Value="{StaticResource PagePaddingNarrow}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+    </Grid>
+</local:PageBase>

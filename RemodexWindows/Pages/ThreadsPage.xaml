@@ -1,0 +1,74 @@
+<local:PageBase
+    x:Class="RemodexWindows.Pages.ThreadsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RemodexWindows.Pages"
+    xmlns:models="using:RemodexWindows.Models">
+    <Grid x:Name="Root" AutomationProperties.AutomationId="ThreadsPageRoot" Style="{StaticResource PageRootStyle}" Padding="{StaticResource PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Threads" Style="{StaticResource TitleTextBlockStyle}" />
+            <CommandBar Grid.Column="1" Background="Transparent" DefaultLabelPosition="Right">
+                <AppBarButton Icon="OpenFile" Label="Open selected" AutomationProperties.Name="Open selected" AutomationProperties.AutomationId="OpenSelectedThreadButton" IsEnabled="{Binding CanWatchSelectedThread}" Click="ResumeSelected_Click" />
+                <AppBarButton Icon="OpenFile" Label="Resume last" AutomationProperties.Name="Resume last" IsEnabled="{Binding CanRunCommand}" Click="ResumeLast_Click" />
+                <AppBarButton Icon="Refresh" Label="Refresh" AutomationProperties.Name="Refresh" IsEnabled="{Binding CanRunCommand}" Click="Refresh_Click" />
+            </CommandBar>
+        </Grid>
+
+        <ListView
+            Grid.Row="1"
+            ItemsSource="{Binding Threads}"
+            SelectedItem="{Binding SelectedThread, Mode=TwoWay}"
+            SelectionMode="Single">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:ThreadSummary">
+                    <StackPanel Padding="8,12" Spacing="6">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind State}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <TextBlock Text="{x:Bind Cwd}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind ThreadId}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock
+            Grid.Row="1"
+            Text="No local Codex threads found yet."
+            Visibility="{Binding ThreadsEmptyVisibility}"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="760" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="Narrow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="Root.Padding" Value="{StaticResource PagePaddingNarrow}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+    </Grid>
+</local:PageBase>

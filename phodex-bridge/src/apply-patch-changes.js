@@ -41,9 +41,10 @@ function parseApplyPatchChanges(patchText, { cwd = "" } = {}) {
       return;
     }
 
+    const portablePath = toPortablePath(filePath);
     current = {
-      path: filePath,
-      originalPath: filePath,
+      path: portablePath,
+      originalPath: portablePath,
       kind,
       additions: 0,
       deletions: 0,
@@ -86,7 +87,7 @@ function parseApplyPatchChanges(patchText, { cwd = "" } = {}) {
 
     if (line.startsWith("*** Move to: ")) {
       if (current) {
-        current.path = normalizePatchPath(line.slice("*** Move to: ".length), cwd) || current.path;
+        current.path = toPortablePath(normalizePatchPath(line.slice("*** Move to: ".length), cwd) || current.path);
         current.kind = "rename";
       }
       continue;
@@ -152,7 +153,7 @@ function buildUnifiedDiffForApplyPatchChange(change) {
 }
 
 function gitPatchPath(prefix, filePath) {
-  const trimmed = readString(filePath).replace(/^\/+/, "");
+  const trimmed = toPortablePath(filePath).replace(/^\/+/, "");
   return `${prefix}/${trimmed || filePath || "unknown"}`;
 }
 
@@ -177,6 +178,10 @@ function normalizePatchPath(rawPath, cwd) {
 
 function readString(value) {
   return typeof value === "string" && value.trim() ? value.trim() : "";
+}
+
+function toPortablePath(value) {
+  return readString(value).replace(/\\/g, "/");
 }
 
 module.exports = {

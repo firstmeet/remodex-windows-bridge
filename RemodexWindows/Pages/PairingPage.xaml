@@ -1,0 +1,113 @@
+<local:PageBase
+    x:Class="RemodexWindows.Pages.PairingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:RemodexWindows.Pages">
+    <Grid x:Name="Root" AutomationProperties.AutomationId="PairingPageRoot" Style="{StaticResource PageRootStyle}" Padding="{StaticResource PagePadding}">
+        <ScrollViewer>
+            <StackPanel Spacing="18">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Pairing" Style="{StaticResource TitleTextBlockStyle}" />
+                        <TextBlock Text="{Binding Pairing.Message}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <CommandBar Grid.Column="1" Background="Transparent" DefaultLabelPosition="Right">
+                        <AppBarButton Label="Refresh QR" AutomationProperties.Name="Refresh QR" AutomationProperties.AutomationId="RefreshPairingButton" IsEnabled="{Binding CanRunCommand}" Click="RefreshPairing_Click">
+                            <AppBarButton.Icon>
+                                <FontIcon Glyph="&#xED14;" />
+                            </AppBarButton.Icon>
+                        </AppBarButton>
+                        <AppBarButton Icon="Copy" Label="Copy payload" AutomationProperties.Name="Copy payload" AutomationProperties.AutomationId="CopyPairingPayloadButton" IsEnabled="{Binding CanCopyPairingPayload}" Click="CopyPairingPayload_Click" />
+                        <AppBarButton Icon="Delete" Label="Reset" AutomationProperties.Name="Reset" AutomationProperties.AutomationId="ResetPairingButton" IsEnabled="{Binding CanRunCommand}" Click="ResetPairing_Click" />
+                    </CommandBar>
+                </Grid>
+
+                <Grid x:Name="PairingGrid" ColumnSpacing="18" RowSpacing="18">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="QrColumn" Width="360" />
+                        <ColumnDefinition x:Name="DetailsColumn" Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel MinHeight="320" Spacing="10">
+                            <Image
+                                Source="{Binding PairingQrImage}"
+                                Stretch="Uniform"
+                                MaxHeight="300"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                Text="{Binding Pairing.State}"
+                                HorizontalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="DetailsPanel" Grid.Column="1" Spacing="16">
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Short code" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                                <TextBlock Text="{Binding Pairing.PairingCode}" Style="{StaticResource MetricValueTextBlockStyle}" />
+                                <TextBlock Text="{Binding PairingExpiresSummary}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Trusted devices" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                                <TextBlock Text="{Binding TrustedDevices.State}" Style="{StaticResource MetricValueTextBlockStyle}" />
+                                <ItemsControl ItemsSource="{Binding TrustedDevices.DeviceLabels}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding TrustedDevices.Detail}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Terminal output" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                                <TextBox
+                                    Text="{Binding Pairing.TerminalOutput}"
+                                    IsReadOnly="True"
+                                    AcceptsReturn="True"
+                                    TextWrapping="NoWrap"
+                                    MinHeight="160"
+                                    FontFamily="Consolas" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="760" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="Narrow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="Root.Padding" Value="{StaticResource PagePaddingNarrow}" />
+                        <Setter Target="QrColumn.Width" Value="*" />
+                        <Setter Target="DetailsColumn.Width" Value="*" />
+                        <Setter Target="DetailsPanel.(Grid.Column)" Value="0" />
+                        <Setter Target="DetailsPanel.(Grid.Row)" Value="1" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+    </Grid>
+</local:PageBase>

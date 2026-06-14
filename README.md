@@ -75,9 +75,10 @@ If you scan the pairing QR with a generic camera or QR reader before installing 
 This repo contains the local bridge, the iOS app target, and their tests:
 
 ```
-├── phodex-bridge/                # Node.js bridge package used by `remodex`
+├── phodex-bridge/                # Node.js bridge package used by the npm `remodex` CLI
 │   ├── bin/                      # CLI entrypoints
 │   └── src/                      # Bridge runtime, git/workspace handlers, refresh helpers
+├── RemodexWindows/               # Native WinUI Windows companion and bridge runtime
 ├── CodexMobile/                  # Xcode project root
 │   ├── CodexMobile/              # App source target
 │   │   ├── Services/             # Connection, sync, incoming-event, git, and persistence logic
@@ -91,13 +92,18 @@ This repo contains the local bridge, the iOS app target, and their tests:
 
 ## Prerequisites
 
-- **Node.js** v18+
 - **[Codex CLI](https://github.com/openai/codex)** installed and in your PATH
 - **Codex CLI authenticated on the Mac** (`codex login status` should succeed)
 - **[Codex desktop app](https://openai.com/index/codex/)** (optional — for viewing threads on your Mac)
 - **A signed Remodex iOS build** installed on your iPhone or iPad before scanning the pairing QR
 - **macOS** (for desktop refresh features — the core bridge works on any OS)
 - **Xcode 16+** (only if building the iOS app from source)
+
+Node.js v18+ is required for the npm `remodex` CLI, local relay launcher, and
+`phodex-bridge` development. The native Windows companion in
+`RemodexWindows/` runs its bridge inside the WinUI app and does not require the
+Node.js bridge scripts; it needs the Windows .NET/WinUI runtime and either a
+working `codex app-server` on PATH or a configured Codex WebSocket endpoint.
 
 ## Codex Authentication
 
@@ -159,7 +165,7 @@ After that first scan:
 - the app tries trusted reconnect automatically on later launches
 - the QR remains available as a recovery path if trust changes or the relay cannot resolve the live session
 
-For now, the daemon-backed trusted reconnect path is macOS-only. If you self-host on Linux or Windows, pairing still works, but the bridge runs in the foreground unless you set up your own OS-specific service wrapper.
+For now, the daemon-backed trusted reconnect path in the npm bridge is macOS-only. The native Windows companion has its own local bridge lifecycle and tray/full-window control surface.
 
 ## Run Locally
 

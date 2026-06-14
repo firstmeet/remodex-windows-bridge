@@ -31,6 +31,10 @@ security_best_practices_report.md
 *.swo
 *~
 output/
+bin/
+obj/
+artifacts/
+RemodexWindows.UiTests/artifacts/
 
 # Minified JS bundles (not part of this project)
 /main.js

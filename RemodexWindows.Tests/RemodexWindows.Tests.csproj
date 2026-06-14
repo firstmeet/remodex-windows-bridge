@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\RemodexWindows\Models\BridgeModels.cs" Link="Production\BridgeModels.cs" />
+    <Compile Include="..\RemodexWindows\Models\AppSettings.cs" Link="Production\AppSettings.cs" />
+    <Compile Include="..\RemodexWindows\Models\PairingDisplay.cs" Link="Production\PairingDisplay.cs" />
+    <Compile Include="..\RemodexWindows\Models\TrustedDeviceSummary.cs" Link="Production\TrustedDeviceSummary.cs" />
+    <Compile Include="..\RemodexWindows\Models\CodexRuntimeSummary.cs" Link="Production\CodexRuntimeSummary.cs" />
+    <Compile Include="..\RemodexWindows\Models\SettingsValidationResult.cs" Link="Production\SettingsValidationResult.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\FileBridgeRuntimeStateStore.cs" Link="Production\BridgeRuntime\FileBridgeRuntimeStateStore.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\CodexAppServerTransport.cs" Link="Production\BridgeRuntime\CodexAppServerTransport.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\CodexRequestClient.cs" Link="Production\BridgeRuntime\CodexRequestClient.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\LocalJsonRpcHandler.cs" Link="Production\BridgeRuntime\LocalJsonRpcHandler.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeAccountLoginState.cs" Link="Production\BridgeRuntime\NativeAccountLoginState.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeAccountService.cs" Link="Production\BridgeRuntime\NativeAccountService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeDesktopService.cs" Link="Production\BridgeRuntime\NativeDesktopService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeBridgeRuntimeHost.cs" Link="Production\BridgeRuntime\NativeBridgeRuntimeHost.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeGitService.cs" Link="Production\BridgeRuntime\NativeGitService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeNotificationsService.cs" Link="Production\BridgeRuntime\NativeNotificationsService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativePetService.cs" Link="Production\BridgeRuntime\NativePetService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeProjectService.cs" Link="Production\BridgeRuntime\NativeProjectService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeSecureTransport.cs" Link="Production\BridgeRuntime\NativeSecureTransport.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeThreadContextService.cs" Link="Production\BridgeRuntime\NativeThreadContextService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeThreadHistoryService.cs" Link="Production\BridgeRuntime\NativeThreadHistoryService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeVoiceService.cs" Link="Production\BridgeRuntime\NativeVoiceService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeWorkspaceService.cs" Link="Production\BridgeRuntime\NativeWorkspaceService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\RelayHistorySanitizer.cs" Link="Production\BridgeRuntime\RelayHistorySanitizer.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeWindowsBridgeServiceController.cs" Link="Production\BridgeRuntime\NativeWindowsBridgeServiceController.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\WebSocketRelayClient.cs" Link="Production\BridgeRuntime\WebSocketRelayClient.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\WindowsBridgeContracts.cs" Link="Production\BridgeRuntime\WindowsBridgeContracts.cs" />
+    <Compile Include="..\RemodexWindows\Services\AppSettingsStore.cs" Link="Production\AppSettingsStore.cs" />
+    <Compile Include="..\RemodexWindows\Services\AppSettingsValidator.cs" Link="Production\AppSettingsValidator.cs" />
+    <Compile Include="..\RemodexWindows\Services\BridgeStatusJsonParser.cs" Link="Production\BridgeStatusJsonParser.cs" />
+    <Compile Include="..\RemodexWindows\Services\ILocalSystemService.cs" Link="Production\ILocalSystemService.cs" />
+    <Compile Include="..\RemodexWindows\Services\IBridgeControlService.cs" Link="Production\IBridgeControlService.cs" />
+    <Compile Include="..\RemodexWindows\Services\IRelayConnectivityProbe.cs" Link="Production\IRelayConnectivityProbe.cs" />
+    <Compile Include="..\RemodexWindows\Services\LocalCodexThreadStore.cs" Link="Production\LocalCodexThreadStore.cs" />
+    <Compile Include="..\RemodexWindows\Services\LocalCodexThreadActivationService.cs" Link="Production\LocalCodexThreadActivationService.cs" />
+    <Compile Include="..\RemodexWindows\Services\LocalDiagnosticLogStore.cs" Link="Production\LocalDiagnosticLogStore.cs" />
+    <Compile Include="..\RemodexWindows\Services\NativeBridgeControlService.cs" Link="Production\NativeBridgeControlService.cs" />
+    <Compile Include="..\RemodexWindows\Services\RelayConnectivityProbe.cs" Link="Production\RelayConnectivityProbe.cs" />
+    <Compile Include="..\RemodexWindows\Services\LocalSystemService.cs" Link="Production\LocalSystemService.cs" />
+    <Compile Include="..\RemodexWindows\Services\PairingPayloadStore.cs" Link="Production\PairingPayloadStore.cs" />
+    <Compile Include="..\RemodexWindows\Services\TrustedDeviceStore.cs" Link="Production\TrustedDeviceStore.cs" />
+    <Compile Include="..\RemodexWindows\Services\CodexRuntimeInspector.cs" Link="Production\CodexRuntimeInspector.cs" />
+    <Compile Include="..\RemodexWindows\Services\DiagnosticBundleBuilder.cs" Link="Production\DiagnosticBundleBuilder.cs" />
+    <Compile Include="..\RemodexWindows\Services\StartupDiagnostics.cs" Link="Production\StartupDiagnostics.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+</Project>

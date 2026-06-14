@@ -57,6 +57,43 @@ test("remodex restart kickstarts the installed macOS service without requiring r
   ]);
 });
 
+test("remodex restart dispatches to the Windows service helper on win32", async () => {
+  const calls = [];
+  const messages = [];
+
+  await main({
+    argv: ["node", "remodex", "restart"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        messages.push(message);
+      },
+      error(message) {
+        messages.push(message);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      async restartWindowsBridgeService() {
+        calls.push("restart-windows-service");
+        return {
+          taskName: "\\Remodex\\Bridge",
+          pairingSession: null,
+        };
+      },
+    },
+  });
+
+  assert.deepEqual(calls, [
+    "restart-windows-service",
+  ]);
+  assert.deepEqual(messages, [
+    "[remodex] Windows bridge service restarted.",
+  ]);
+});
+
 test("remodex start refreshes macOS service config and plist", async () => {
   const calls = [];
   const messages = [];
@@ -91,6 +128,43 @@ test("remodex start refreshes macOS service config and plist", async () => {
   ]);
   assert.deepEqual(messages, [
     "[remodex] macOS bridge service is running.",
+  ]);
+});
+
+test("remodex start dispatches to the Windows service helper on win32", async () => {
+  const calls = [];
+  const messages = [];
+
+  await main({
+    argv: ["node", "remodex", "start"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        messages.push(message);
+      },
+      error(message) {
+        messages.push(message);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      async startWindowsBridgeService(options) {
+        calls.push(["start-windows-service", options]);
+        return {
+          taskName: "\\Remodex\\Bridge",
+          pairingSession: null,
+        };
+      },
+    },
+  });
+
+  assert.deepEqual(calls, [
+    ["start-windows-service", undefined],
+  ]);
+  assert.deepEqual(messages, [
+    "[remodex] Windows bridge service is running.",
   ]);
 });
 
@@ -131,6 +205,46 @@ test("remodex up shows a startup indicator while waiting for the pairing QR", as
   assert.deepEqual(calls, [
     ["start-service", { waitForPairing: true }],
     ["print-qr", { pairingSession: { pairingPayload: { sessionId: "session-up" } } }],
+  ]);
+});
+
+test("remodex up starts the Windows service and prints the pairing QR on win32", async () => {
+  const calls = [];
+  const messages = [];
+
+  await main({
+    argv: ["node", "remodex", "up"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        messages.push(message);
+      },
+      error(message) {
+        throw new Error(`unexpected error: ${message}`);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      async startWindowsBridgeService(options) {
+        calls.push(["start-windows-service", options]);
+        return {
+          pairingSession: { pairingPayload: { sessionId: "session-win-up" } },
+        };
+      },
+      printWindowsBridgePairingQr(options) {
+        calls.push(["print-windows-qr", options]);
+      },
+    },
+  });
+
+  assert.deepEqual(messages, [
+    "[remodex] Starting bridge and pairing QR...",
+  ]);
+  assert.deepEqual(calls, [
+    ["start-windows-service", { waitForPairing: true }],
+    ["print-windows-qr", { pairingSession: { pairingPayload: { sessionId: "session-win-up" } } }],
   ]);
 });
 
@@ -208,6 +322,108 @@ test("remodex pair is an alias for the QR refresh flow", async () => {
   ]);
 });
 
+test("remodex qr dispatches to the Windows service helper on win32", async () => {
+  const calls = [];
+  const messages = [];
+
+  await main({
+    argv: ["node", "remodex", "qr"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        messages.push(message);
+      },
+      error(message) {
+        throw new Error(`unexpected error: ${message}`);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      async startWindowsBridgeService(options) {
+        calls.push(["start-windows-service", options]);
+        return {
+          pairingSession: { pairingPayload: { sessionId: "session-win-qr" } },
+        };
+      },
+      printWindowsBridgePairingQr(options) {
+        calls.push(["print-windows-qr", options]);
+      },
+    },
+  });
+
+  assert.deepEqual(messages, [
+    "[remodex] Refreshing bridge pairing QR...",
+  ]);
+  assert.deepEqual(calls, [
+    ["start-windows-service", { waitForPairing: true }],
+    ["print-windows-qr", { pairingSession: { pairingPayload: { sessionId: "session-win-qr" } } }],
+  ]);
+});
+
+test("remodex stop dispatches to the Windows service helper on win32", async () => {
+  const calls = [];
+  const messages = [];
+
+  await main({
+    argv: ["node", "remodex", "stop"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        messages.push(message);
+      },
+      error(message) {
+        throw new Error(`unexpected error: ${message}`);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      stopWindowsBridgeService() {
+        calls.push("stop-windows-service");
+      },
+    },
+  });
+
+  assert.deepEqual(calls, [
+    "stop-windows-service",
+  ]);
+  assert.deepEqual(messages, [
+    "[remodex] Windows bridge service stopped.",
+  ]);
+});
+
+test("remodex run-service dispatches to the Windows service runner on win32", async () => {
+  const calls = [];
+
+  await main({
+    argv: ["node", "remodex", "run-service"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        throw new Error(`unexpected log: ${message}`);
+      },
+      error(message) {
+        throw new Error(`unexpected error: ${message}`);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      runWindowsBridgeService() {
+        calls.push("run-windows-service");
+      },
+    },
+  });
+
+  assert.deepEqual(calls, [
+    "run-windows-service",
+  ]);
+});
+
 test("remodex pair --json exposes the refreshed pairing payload", async () => {
   const writes = [];
   const originalWrite = process.stdout.write;
@@ -260,7 +476,9 @@ test("remodex pair --json exposes the refreshed pairing payload", async () => {
   assert.equal(payload.ok, true);
   assert.equal(payload.currentVersion, version);
   assert.equal(payload.plistPath, "/tmp/remodex.plist");
-  assert.equal(payload.pairingSession?.pairingPayload?.sessionId, "session-json-pair");
+  assert.equal(payload.pairingSession?.pairingPayload?.sessionId, undefined);
+  assert.equal(payload.pairingSession?.pairingPayload?.hasSessionId, true);
+  assert.equal(writes.join("").includes("session-json-pair"), false);
 });
 
 test("runCli prints expected failures without a Node stack trace", async () => {
@@ -362,4 +580,103 @@ test("remodex status --json exposes daemon metadata without relay URLs", async (
   assert.equal(payload.pairingSession?.pairingPayload?.expiresAt, 1_900_000_000_000);
   assert.equal(writes.join("").includes("ws://127.0.0.1:9000/relay"), false);
   assert.equal(writes.join("").includes("session-json"), false);
+});
+
+test("remodex status --json uses Windows service status on win32 without relay URLs", async () => {
+  const writes = [];
+  const originalWrite = process.stdout.write;
+
+  process.stdout.write = (chunk, encoding, callback) => {
+    writes.push(String(chunk));
+    if (typeof callback === "function") {
+      callback();
+    }
+    return true;
+  };
+
+  try {
+    await main({
+      argv: ["node", "remodex", "status", "--json"],
+      platform: "win32",
+      consoleImpl: {
+        log() {},
+        error(message) {
+          throw new Error(`unexpected error: ${message}`);
+        },
+      },
+      exitImpl(code) {
+        throw new Error(`unexpected exit ${code}`);
+      },
+      deps: {
+        getWindowsBridgeServiceStatus() {
+          return {
+            platform: "win32",
+            scheduledTaskStatus: "Running",
+            daemonConfig: {
+              relayUrl: "ws://127.0.0.1:9000/relay",
+              pushServiceUrl: "https://push.example",
+            },
+            pairingSession: {
+              pairingPayload: {
+                relay: "ws://127.0.0.1:9000/relay",
+                sessionId: "session-win-status",
+              },
+            },
+          };
+        },
+        printWindowsBridgeServiceStatus() {
+          throw new Error("status printer should not run for --json");
+        },
+      },
+    });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  const payload = JSON.parse(writes.join("").trim());
+  assert.equal(payload.platform, "win32");
+  assert.equal(payload.scheduledTaskStatus, "Running");
+  assert.equal(payload.daemonConfig?.relayUrl, undefined);
+  assert.equal(payload.daemonConfig?.pushServiceUrl, undefined);
+  assert.equal(payload.daemonConfig?.relayConfigured, true);
+  assert.equal(payload.daemonConfig?.pushServiceConfigured, true);
+  assert.equal(payload.pairingSession?.pairingPayload?.relay, undefined);
+  assert.equal(payload.pairingSession?.pairingPayload?.sessionId, undefined);
+  assert.equal(payload.pairingSession?.pairingPayload?.hasRelay, true);
+  assert.equal(payload.pairingSession?.pairingPayload?.hasSessionId, true);
+  assert.equal(writes.join("").includes("session-win-status"), false);
+});
+
+test("remodex reset-pairing stops Windows service before clearing pairing state", async () => {
+  const calls = [];
+  const messages = [];
+
+  await main({
+    argv: ["node", "remodex", "reset-pairing"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        messages.push(message);
+      },
+      error(message) {
+        throw new Error(`unexpected error: ${message}`);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      resetWindowsBridgePairing() {
+        calls.push("reset-windows-pairing");
+        return { hadState: true };
+      },
+    },
+  });
+
+  assert.deepEqual(calls, [
+    "reset-windows-pairing",
+  ]);
+  assert.deepEqual(messages, [
+    "[remodex] Stopped the Windows bridge service and cleared the saved pairing state. Run `remodex up` to pair again.",
+  ]);
 });

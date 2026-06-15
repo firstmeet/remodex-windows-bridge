@@ -116,9 +116,19 @@ public sealed class TrayLifecycleService : IDisposable
     {
         _dispatcherQueue.TryEnqueue(() =>
         {
-            if (!_disposed)
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
             {
                 action();
+            }
+            catch (Exception ex)
+            {
+                StartupDiagnostics.WriteException("TrayLifecycleService.Enqueue", ex);
+                _viewModel.ReportCommandError(ex);
             }
         });
     }
@@ -132,7 +142,15 @@ public sealed class TrayLifecycleService : IDisposable
                 return;
             }
 
-            await action();
+            try
+            {
+                await action();
+            }
+            catch (Exception ex)
+            {
+                StartupDiagnostics.WriteException("TrayLifecycleService.EnqueueAsync", ex);
+                _viewModel.ReportCommandError(ex);
+            }
         });
     }
 }

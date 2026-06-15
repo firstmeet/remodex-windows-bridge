@@ -33,7 +33,7 @@ public sealed partial class MainWindow : Window
 
         ShellNavigation.SelectedItem = DashboardItem;
         NavigateTo("dashboard");
-        _ = ViewModel.InitializeAsync();
+        _ = RunUiTaskAsync(() => ViewModel.InitializeAsync(), "Initialize");
 
         AppWindow.Closing += AppWindow_Closing;
     }
@@ -81,12 +81,12 @@ public sealed partial class MainWindow : Window
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        await ViewModel.RefreshAsync();
+        await RunUiTaskAsync(() => ViewModel.RefreshAsync(), "Refresh");
     }
 
     private async void StartBridge_Click(object sender, RoutedEventArgs e)
     {
-        await ViewModel.StartBridgeAsync();
+        await RunUiTaskAsync(() => ViewModel.StartBridgeAsync(), "Start bridge");
     }
 
     private void ApplyTheme(string theme)
@@ -126,7 +126,20 @@ public sealed partial class MainWindow : Window
     {
         if (ViewModel.CanRunCommand)
         {
-            await ViewModel.RefreshAsync();
+            await RunUiTaskAsync(() => ViewModel.RefreshAsync(), "Auto refresh");
+        }
+    }
+
+    private async Task RunUiTaskAsync(Func<Task> action, string source)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            Services.StartupDiagnostics.WriteException($"MainWindow.{source}", ex);
+            ViewModel.ReportCommandError(ex);
         }
     }
 }

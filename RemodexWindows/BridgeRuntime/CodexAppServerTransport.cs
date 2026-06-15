@@ -192,13 +192,22 @@ public sealed class WebSocketCodexTransport(Uri endpoint) : ICodexTransport
     {
         _readerCts?.Cancel();
         _readerCts?.Dispose();
-        if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+        try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Remodex bridge stopping", cts.Token);
+            if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Remodex bridge stopping", cts.Token);
+            }
         }
-
-        _socket.Dispose();
+        catch
+        {
+            // Socket close is best effort; reconnect and shutdown races are expected.
+        }
+        finally
+        {
+            _socket.Dispose();
+        }
     }
 
     private async Task ReadMessagesAsync(CancellationToken cancellationToken)

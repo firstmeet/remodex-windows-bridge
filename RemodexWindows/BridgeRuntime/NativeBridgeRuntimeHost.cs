@@ -73,24 +73,34 @@ public sealed class NativeBridgeRuntimeHost
                 ProcessId: Environment.ProcessId,
                 SessionId: pairing.SessionId,
                 UpdatedAt: _now()));
-            secureTransport.BindLiveSendWireMessage(message => relay.SendTextAsync(message, cancellationToken));
+            secureTransport.BindLiveSendWireMessage(message => SendRelayTextAsync(relay, message, cancellationToken));
             codex.MessageReceived += async (_, payloadText) =>
             {
-                if (codexRequestClient.TryHandleMessage(payloadText))
+                try
                 {
-                    await Task.CompletedTask;
-                    return;
-                }
+                    if (codexRequestClient.TryHandleMessage(payloadText))
+                    {
+                        await Task.CompletedTask;
+                        return;
+                    }
 
-                TrackCodexHandshakeResponse(payloadText);
-                _accountLoginState.ObserveCodexMessage(payloadText);
-                payloadText = SanitizeRelayBoundCodexMessage(payloadText);
-                await TrackPushCompletionAsync(payloadText, cancellationToken);
-                secureTransport.QueueOutboundApplicationMessage(
-                    payloadText,
-                    message => relay.SendTextAsync(message, cancellationToken),
-                    cancellationToken);
-                await Task.CompletedTask;
+                    TrackCodexHandshakeResponse(payloadText);
+                    _accountLoginState.ObserveCodexMessage(payloadText);
+                    payloadText = SanitizeRelayBoundCodexMessage(payloadText);
+                    await TrackPushCompletionAsync(payloadText, cancellationToken);
+                    secureTransport.QueueOutboundApplicationMessage(
+                        payloadText,
+                        message => SendRelayTextAsync(relay, message, cancellationToken),
+                        cancellationToken);
+                    await Task.CompletedTask;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                }
+                catch (Exception ex)
+                {
+                    _stateStore.AppendLog($"Ignored Codex outbound bridge message after disconnect: {ex.Message}");
+                }
             };
             codex.TransportError += (_, error) =>
             {
@@ -206,9 +216,30 @@ public sealed class NativeBridgeRuntimeHost
 
         secureTransport.HandleIncomingWireMessage(
             message,
-            controlMessage => relay.SendTextAsync(JsonSerializer.Serialize(controlMessage), cancellationToken),
-            payloadText => HandleApplicationMessageAsync(payloadText, codex, codexRequestClient, secureTransport, relay, cancellationToken),
+            controlMessage => SendRelayTextAsync(relay, JsonSerializer.Serialize(controlMessage), cancellationToken),
+            payloadText => SafeHandleApplicationMessageAsync(payloadText, codex, codexRequestClient, secureTransport, relay, cancellationToken),
             cancellationToken);
+    }
+
+    private async Task SafeHandleApplicationMessageAsync(
+        string payloadText,
+        ICodexTransport codex,
+        CodexRequestClient codexRequestClient,
+        NativeSecureTransport secureTransport,
+        IRelayClient relay,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await HandleApplicationMessageAsync(payloadText, codex, codexRequestClient, secureTransport, relay, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _stateStore.AppendLog($"Ignored relay application message after disconnect: {ex.Message}");
+        }
     }
 
     private async Task HandleApplicationMessageAsync(
@@ -224,7 +255,7 @@ public sealed class NativeBridgeRuntimeHost
         {
             secureTransport.QueueOutboundApplicationMessage(
                 handshakeResponse,
-                message => relay.SendTextAsync(message, cancellationToken),
+                message => SendRelayTextAsync(relay, message, cancellationToken),
                 cancellationToken);
             return;
         }
@@ -241,7 +272,7 @@ public sealed class NativeBridgeRuntimeHost
             {
                 secureTransport.QueueOutboundApplicationMessage(
                     response,
-                    message => relay.SendTextAsync(message, cancellationToken),
+                    message => SendRelayTextAsync(relay, message, cancellationToken),
                     cancellationToken);
             }
 
@@ -250,6 +281,21 @@ public sealed class NativeBridgeRuntimeHost
 
         TrackRelaySanitizedRequest(payloadText);
         await codex.SendAsync(payloadText, cancellationToken);
+    }
+
+    private async Task SendRelayTextAsync(IRelayClient relay, string message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await relay.SendTextAsync(message, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _stateStore.AppendLog($"Skipped relay send after disconnect: {ex.Message}");
+        }
     }
 
     private string? HandleBridgeManagedHandshakeMessage(string payloadText)

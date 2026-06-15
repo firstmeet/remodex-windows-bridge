@@ -25,12 +25,14 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
             StartupDiagnostics.WriteException("TaskScheduler.UnobservedTaskException", args.Exception);
+            args.SetObserved();
         };
 
         InitializeComponent();
         UnhandledException += (_, args) =>
         {
             StartupDiagnostics.WriteException("Application.UnhandledException", args.Exception);
+            args.Handled = true;
         };
     }
 

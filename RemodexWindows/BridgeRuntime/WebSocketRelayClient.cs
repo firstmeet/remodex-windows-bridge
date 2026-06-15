@@ -56,12 +56,21 @@ public sealed class WebSocketRelayClient : IRelayClient
 
     public async ValueTask DisposeAsync()
     {
-        if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+        try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Remodex bridge stopping", cts.Token);
+            if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Remodex bridge stopping", cts.Token);
+            }
         }
-
-        _socket.Dispose();
+        catch
+        {
+            // Socket close is best effort; disconnects are expected during reconnects.
+        }
+        finally
+        {
+            _socket.Dispose();
+        }
     }
 }

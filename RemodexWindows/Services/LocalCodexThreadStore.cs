@@ -34,7 +34,7 @@ public sealed class LocalCodexThreadStore
         try
         {
             var fileInfo = new FileInfo(path);
-            var threadId = Path.GetFileNameWithoutExtension(path);
+            var threadId = ThreadIdFromFileName(path);
             var title = threadId;
             var cwd = "";
             var state = "Saved";
@@ -48,18 +48,32 @@ public sealed class LocalCodexThreadStore
 
                 using var document = JsonDocument.Parse(line);
                 var root = document.RootElement;
+                var payload = ReadObject(root, "payload");
+                var source = payload ?? root;
+                if (ReadString(root, "type") == "session_meta")
+                {
+                    threadId = FirstNonEmpty(
+                        ReadString(source, "id"),
+                        ReadString(source, "thread_id"),
+                        ReadString(source, "threadId"),
+                        threadId);
+                    cwd = FirstNonEmpty(ReadString(source, "cwd"), cwd);
+                    title = FirstNonEmpty(ReadString(source, "title"), ReadString(source, "name"), title);
+                    continue;
+                }
+
                 title = FirstNonEmpty(
-                    ReadString(root, "title"),
-                    ReadString(root, "name"),
+                    ReadString(source, "title"),
+                    ReadString(source, "name"),
                     title);
                 cwd = FirstNonEmpty(
-                    ReadString(root, "cwd"),
-                    ReadString(root, "workingDirectory"),
-                    ReadString(root, "working_directory"),
+                    ReadString(source, "cwd"),
+                    ReadString(source, "workingDirectory"),
+                    ReadString(source, "working_directory"),
                     cwd);
                 state = FirstNonEmpty(
-                    ReadString(root, "state"),
-                    ReadString(root, "status"),
+                    ReadString(source, "state"),
+                    ReadString(source, "status"),
                     state);
             }
 
@@ -95,6 +109,24 @@ public sealed class LocalCodexThreadStore
             value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? ""
             : "";
+    }
+
+    private static JsonElement? ReadObject(JsonElement element, string propertyName)
+    {
+        return element.ValueKind == JsonValueKind.Object &&
+            element.TryGetProperty(propertyName, out var value) &&
+            value.ValueKind == JsonValueKind.Object
+            ? value
+            : null;
+    }
+
+    private static string ThreadIdFromFileName(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        const int rolloutPrefixLength = 28;
+        return name.StartsWith("rollout-", StringComparison.Ordinal) && name.Length > rolloutPrefixLength
+            ? name[rolloutPrefixLength..]
+            : name;
     }
 
     private static string FirstNonEmpty(params string[] values)

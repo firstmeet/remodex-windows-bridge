@@ -30,6 +30,7 @@
     <Compile Include="..\RemodexWindows\BridgeRuntime\NativeSecureTransport.cs" Link="Production\BridgeRuntime\NativeSecureTransport.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\NativeThreadContextService.cs" Link="Production\BridgeRuntime\NativeThreadContextService.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\NativeThreadHistoryService.cs" Link="Production\BridgeRuntime\NativeThreadHistoryService.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\NativeThreadListService.cs" Link="Production\BridgeRuntime\NativeThreadListService.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\NativeVoiceService.cs" Link="Production\BridgeRuntime\NativeVoiceService.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\NativeWorkspaceService.cs" Link="Production\BridgeRuntime\NativeWorkspaceService.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\RelayHistorySanitizer.cs" Link="Production\BridgeRuntime\RelayHistorySanitizer.cs" />

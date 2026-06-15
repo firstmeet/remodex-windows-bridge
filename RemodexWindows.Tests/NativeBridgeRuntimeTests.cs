@@ -152,7 +152,7 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
     {
         var stateRoot = Path.Combine(_root, ".remodex-codex-warning");
         var store = new FileBridgeRuntimeStateStore(stateRoot);
-        var relay = new QueueRelayClient([""]);
+        var relay = new FakeRelayClient([""]);
         var codex = new FakeCodexTransport();
         var host = new NativeBridgeRuntimeHost(
             store,
@@ -366,6 +366,44 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void RuntimeStatusWritesAreBestEffortWhenStatusFileIsLocked()
+    {
+        var stateRoot = Path.Combine(_root, ".remodex-status-lock");
+        var store = new FileBridgeRuntimeStateStore(stateRoot);
+        store.SaveRuntimeStatus(new WindowsBridgeRuntimeStatus(
+            WindowsBridgeConnectionState.Running,
+            ProcessId: 1,
+            UpdatedAt: DateTimeOffset.Parse("2026-06-14T12:00:00Z")));
+        using var locked = File.Open(
+            Path.Combine(stateRoot, "windows-bridge-status.json"),
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.None);
+
+        var exception = Record.Exception(() => store.SaveRuntimeStatus(new WindowsBridgeRuntimeStatus(
+            WindowsBridgeConnectionState.Error,
+            LastError: "relay disconnected",
+            UpdatedAt: DateTimeOffset.Parse("2026-06-14T12:01:00Z"))));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void RuntimeLogWritesAreBestEffortWhenLogFileIsLocked()
+    {
+        var stateRoot = Path.Combine(_root, ".remodex-log-lock");
+        var logPath = Path.Combine(stateRoot, "logs", "windows-bridge.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+        File.WriteAllText(logPath, "locked");
+        var store = new FileBridgeRuntimeStateStore(stateRoot);
+        using var locked = File.Open(logPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var exception = Record.Exception(() => store.AppendLog("relay disconnected"));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
     public async Task RuntimeHostForwardsApplicationMessagesBetweenRelayAndCodex()
     {
         var stateRoot = Path.Combine(_root, ".remodex");
@@ -387,7 +425,12 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
             """{"id":"1","method":"thread/list"}""");
         var codex = new FakeCodexTransport
         {
-            ResponseOnSend = """{"id":"1","result":{"ok":true}}""",
+            ResponseFactory = request =>
+            {
+                using var document = JsonDocument.Parse(request);
+                var id = document.RootElement.GetProperty("id").GetString();
+                return JsonSerializer.Serialize(new { id, result = new { ok = true } });
+            },
         };
         var host = new NativeBridgeRuntimeHost(
             store,
@@ -399,11 +442,57 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
             pairing,
             CancellationToken.None);
 
-        Assert.Contains("""{"id":"1","method":"thread/list"}""", codex.SentMessages);
+        Assert.Contains(codex.SentMessages, static message => message.Contains("\"method\":\"thread/list\"", StringComparison.Ordinal));
         var response = relay.DecryptMacEnvelope(relay.SentMessages.Last(message =>
             JsonDocument.Parse(message).RootElement.GetProperty("kind").GetString() == "encryptedEnvelope"));
         Assert.Equal(1, response.GetProperty("bridgeOutboundSeq").GetInt32());
         Assert.Equal("""{"id":"1","result":{"ok":true}}""", response.GetProperty("payloadText").GetString());
+    }
+
+    [Fact]
+    public async Task RuntimeHostDoesNotCrashWhenRelaySendFailsAfterReconnect()
+    {
+        var stateRoot = Path.Combine(_root, ".remodex-relay-send-failure");
+        var store = new FileBridgeRuntimeStateStore(stateRoot);
+        var identity = store.LoadOrCreateDeviceIdentity();
+        var phoneIdentity = CreateEd25519KeyPair();
+        store.SaveDeviceIdentity(identity with
+        {
+            TrustedPhones = new Dictionary<string, string> { ["phone-1"] = phoneIdentity.PublicKey },
+        });
+        var pairing = CreatePairingPayload(
+            identity.DeviceId,
+            identity.IdentityPublicKey,
+            expiresAt: 1781438700000);
+        var relay = new SecureHandshakeRelayClient(
+            pairing.SessionId,
+            identity,
+            phoneIdentity,
+            """{"id":"send-fail","method":"thread/list"}""",
+            throwOnMacEncryptedEnvelope: true);
+        var codex = new FakeCodexTransport
+        {
+            ResponseFactory = request =>
+            {
+                using var document = JsonDocument.Parse(request);
+                var id = document.RootElement.GetProperty("id").GetString();
+                return JsonSerializer.Serialize(new { id, result = new { ok = true } });
+            },
+        };
+        var host = new NativeBridgeRuntimeHost(
+            store,
+            new FakeRelayClientFactory(relay),
+            new FakeCodexTransportFactory(codex));
+
+        await host.RunAsync(
+            new WindowsBridgeConfig(stateRoot, "ws://127.0.0.1:9000/relay", null, null, false),
+            pairing,
+            CancellationToken.None);
+
+        Assert.Equal(WindowsBridgeConnectionState.Disconnected, store.LoadRuntimeStatus()?.State);
+        Assert.Contains(
+            store.ReadLogTail(),
+            static line => line.Contains("Skipped relay send after disconnect", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -559,10 +648,10 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
                 pairing,
                 CancellationToken.None);
 
-            var payloadText = relay.DecryptMacEnvelope(relay.SentMessages.Last(message =>
-                JsonDocument.Parse(message).RootElement.GetProperty("kind").GetString() == "encryptedEnvelope"))
-                .GetProperty("payloadText")
-                .GetString()!;
+            var payloadText = relay.SentMessages
+                .Where(message => JsonDocument.Parse(message).RootElement.GetProperty("kind").GetString() == "encryptedEnvelope")
+                .Select(message => relay.DecryptMacEnvelope(message).GetProperty("payloadText").GetString()!)
+                .Single(payload => payload.Contains("image_generation_end", StringComparison.Ordinal));
             Assert.DoesNotContain("data:image/png;base64", payloadText);
             using var payload = JsonDocument.Parse(payloadText);
             var eventObject = payload.RootElement.GetProperty("params").GetProperty("event");
@@ -2644,6 +2733,120 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task LocalJsonRpcHandlerMergesCurrentJsonlSessionIntoThreadList()
+    {
+        var codexHome = Path.Combine(_root, "codex-home-thread-list");
+        var sessionDir = Path.Combine(codexHome, "sessions", "2026", "06", "15");
+        Directory.CreateDirectory(sessionDir);
+        var currentSessionPath = Path.Combine(sessionDir, "rollout-2026-06-15T20-00-00-thread-current.jsonl");
+        await File.WriteAllTextAsync(currentSessionPath, string.Join('\n',
+        [
+            JsonSerializer.Serialize(new
+            {
+                timestamp = "2026-06-15T12:00:00Z",
+                type = "session_meta",
+                payload = new { id = "thread-current", cwd = @"D:\works\remodex" },
+            }),
+            JsonSerializer.Serialize(new
+            {
+                timestamp = "2026-06-15T12:00:01Z",
+                type = "event_msg",
+                payload = new { type = "user_message", message = "why is the current session missing" },
+            }),
+        ]));
+        File.SetLastWriteTimeUtc(currentSessionPath, DateTime.UtcNow);
+
+        var codex = new FakeCodexTransport
+        {
+            ResponseFactory = request =>
+            {
+                using var document = JsonDocument.Parse(request);
+                var id = document.RootElement.GetProperty("id").GetString();
+                return JsonSerializer.Serialize(new
+                {
+                    id,
+                    result = new
+                    {
+                        data = new[]
+                        {
+                            new
+                            {
+                                id = "thread-old",
+                                title = "Older indexed session",
+                                cwd = @"D:\works\old",
+                            },
+                        },
+                    },
+                });
+            },
+        };
+        var client = new CodexRequestClient(codex);
+        codex.MessageReceived += (_, payload) => client.TryHandleMessage(payload);
+        var handler = new LocalJsonRpcHandler(threadListService: new NativeThreadListService(() => codexHome));
+        var responseText = await handler.HandleAsync(
+            JsonSerializer.Serialize(new
+            {
+                id = "threads",
+                method = "thread/list",
+                @params = new { limit = 30 },
+            }),
+            client,
+            CancellationToken.None);
+
+        using var response = JsonDocument.Parse(responseText!);
+        var result = response.RootElement.GetProperty("result");
+        Assert.True(result.GetProperty("remodexJsonlFallback").GetBoolean());
+        var threads = result.GetProperty("data").EnumerateArray().ToArray();
+        Assert.Contains(threads, thread => thread.GetProperty("id").GetString() == "thread-old");
+        var current = Assert.Single(threads, thread => thread.GetProperty("id").GetString() == "thread-current");
+        Assert.Equal("why is the current session missing", current.GetProperty("title").GetString());
+        Assert.Equal(@"D:\works\remodex", current.GetProperty("cwd").GetString());
+        Assert.True(current.GetProperty("remodexJsonlFallback").GetBoolean());
+        Assert.Contains(codex.SentMessages, message => message.Contains("\"method\":\"thread/list\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LocalJsonRpcHandlerDoesNotDuplicateJsonlThreadAlreadyReturnedByCodex()
+    {
+        var codexHome = Path.Combine(_root, "codex-home-thread-list-dedupe");
+        var sessionDir = Path.Combine(codexHome, "sessions", "2026", "06", "15");
+        Directory.CreateDirectory(sessionDir);
+        await File.WriteAllTextAsync(Path.Combine(sessionDir, "rollout-2026-06-15T20-00-00-thread-old.jsonl"), JsonSerializer.Serialize(new
+        {
+            timestamp = "2026-06-15T12:00:00Z",
+            type = "session_meta",
+            payload = new { id = "thread-old", cwd = @"D:\works\old" },
+        }));
+        var codex = new FakeCodexTransport
+        {
+            ResponseFactory = request =>
+            {
+                using var document = JsonDocument.Parse(request);
+                var id = document.RootElement.GetProperty("id").GetString();
+                return JsonSerializer.Serialize(new
+                {
+                    id,
+                    result = new { data = new[] { new { id = "thread-old", title = "Old" } } },
+                });
+            },
+        };
+        var client = new CodexRequestClient(codex);
+        codex.MessageReceived += (_, payload) => client.TryHandleMessage(payload);
+        var handler = new LocalJsonRpcHandler(threadListService: new NativeThreadListService(() => codexHome));
+
+        var responseText = await handler.HandleAsync(
+            JsonSerializer.Serialize(new { id = "threads", method = "thread/list" }),
+            client,
+            CancellationToken.None);
+
+        using var response = JsonDocument.Parse(responseText!);
+        var result = response.RootElement.GetProperty("result");
+        var thread = Assert.Single(result.GetProperty("data").EnumerateArray());
+        Assert.Equal("thread-old", thread.GetProperty("id").GetString());
+        Assert.False(result.TryGetProperty("remodexJsonlFallback", out _));
+    }
+
+    [Fact]
     public async Task LocalJsonRpcHandlerRestoresCommandExecutionFromJsonlThreadTurnsFallback()
     {
         var codexHome = Path.Combine(_root, "codex-home-history-command");
@@ -3448,6 +3651,7 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
         private readonly (string PrivateKey, string PublicKey) _phoneIdentity;
         private readonly (X25519PrivateKeyParameters PrivateParameter, string PublicKey) _phoneEphemeral;
         private readonly IReadOnlyList<string> _applicationRequests;
+        private readonly bool _throwOnMacEncryptedEnvelope;
         private readonly Queue<string?> _receiveMessages = new();
         private byte[]? _phoneToMacKey;
         private byte[]? _macToPhoneKey;
@@ -3457,8 +3661,9 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
             string sessionId,
             WindowsBridgeDeviceIdentity macIdentity,
             (string PrivateKey, string PublicKey) phoneIdentity,
-            string applicationRequest)
-            : this(sessionId, macIdentity, phoneIdentity, [applicationRequest])
+            string applicationRequest,
+            bool throwOnMacEncryptedEnvelope = false)
+            : this(sessionId, macIdentity, phoneIdentity, [applicationRequest], throwOnMacEncryptedEnvelope)
         {
         }
 
@@ -3466,13 +3671,15 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
             string sessionId,
             WindowsBridgeDeviceIdentity macIdentity,
             (string PrivateKey, string PublicKey) phoneIdentity,
-            IReadOnlyList<string> applicationRequests)
+            IReadOnlyList<string> applicationRequests,
+            bool throwOnMacEncryptedEnvelope = false)
         {
             _sessionId = sessionId;
             _macIdentity = macIdentity;
             _phoneIdentity = phoneIdentity;
             _phoneEphemeral = CreateX25519KeyPair();
             _applicationRequests = applicationRequests;
+            _throwOnMacEncryptedEnvelope = throwOnMacEncryptedEnvelope;
             _receiveMessages.Enqueue(JsonSerializer.Serialize(new Dictionary<string, object?>
             {
                 ["kind"] = "clientHello",
@@ -3518,6 +3725,15 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
             SentMessages.Add(message);
             using var document = JsonDocument.Parse(message);
             var root = document.RootElement;
+            if (_throwOnMacEncryptedEnvelope &&
+                root.TryGetProperty("kind", out var envelopeKind) &&
+                envelopeKind.GetString() == "encryptedEnvelope" &&
+                root.TryGetProperty("sender", out var sender) &&
+                sender.GetString() == "mac")
+            {
+                throw new IOException("simulated relay disconnect");
+            }
+
             if (root.TryGetProperty("kind", out var kindElement) && kindElement.GetString() == "serverHello")
             {
                 EnqueueClientAuthAndApplicationRequest(root);

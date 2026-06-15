@@ -35,6 +35,23 @@ public sealed class LocalStoresTests : IDisposable
     }
 
     [Fact]
+    public void LocalCodexThreadStoreReadsThreadIdAndCwdFromRolloutSessionMeta()
+    {
+        var sessions = Path.Combine(_root, "sessions", "2026", "06", "15");
+        Directory.CreateDirectory(sessions);
+        File.WriteAllText(Path.Combine(sessions, "rollout-2026-06-15T20-00-00-thread-current.jsonl"), """
+        {"type":"session_meta","payload":{"id":"thread-current","cwd":"D:\\works\\remodex"}}
+        {"type":"event_msg","payload":{"type":"user_message","message":"current work"}}
+        """);
+
+        var store = new LocalCodexThreadStore(Path.Combine(_root, "sessions"));
+        var thread = Assert.Single(store.ReadRecentThreads());
+
+        Assert.Equal("thread-current", thread.ThreadId);
+        Assert.Equal(@"D:\works\remodex", thread.Cwd);
+    }
+
+    [Fact]
     public void LocalDiagnosticLogStoreRedactsRelaySessionIdentifiers()
     {
         var logs = Path.Combine(_root, ".remodex", "logs");

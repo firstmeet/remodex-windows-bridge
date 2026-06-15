@@ -12,7 +12,8 @@ public sealed class LocalJsonRpcHandler(
     NativeProjectService? projectService = null,
     NativePetService? petService = null,
     NativeThreadContextService? threadContextService = null,
-    NativeThreadHistoryService? threadHistoryService = null)
+    NativeThreadHistoryService? threadHistoryService = null,
+    NativeThreadListService? threadListService = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -28,6 +29,7 @@ public sealed class LocalJsonRpcHandler(
     private readonly NativePetService _petService = petService ?? new NativePetService();
     private readonly NativeThreadContextService _threadContextService = threadContextService ?? new NativeThreadContextService();
     private readonly NativeThreadHistoryService _threadHistoryService = threadHistoryService ?? new NativeThreadHistoryService();
+    private readonly NativeThreadListService _threadListService = threadListService ?? new NativeThreadListService();
 
     public bool CanHandle(string payloadText)
     {
@@ -241,6 +243,7 @@ public sealed class LocalJsonRpcHandler(
             "custom-avatars" => Wrap(_petService.ListAsync(parameters, cancellationToken)),
             "pet/read" => Wrap(_petService.ReadAsync(parameters, cancellationToken)),
             "custom-avatar/read" => Wrap(_petService.ReadAsync(parameters, cancellationToken)),
+            "thread/list" => Wrap(_threadListService.ListAsync(parameters, codexClient, cancellationToken)),
             "thread/contextWindow/read" => Wrap(_threadContextService.ReadAsync(parameters, cancellationToken)),
             "thread/turns/list" => Wrap(_threadHistoryService.ReadTurnsListAsync(parameters, codexClient, cancellationToken)),
             "desktop/continueOnDesktop" => Wrap(_desktopService.ContinueOnDesktopAsync(parameters, cancellationToken)),
@@ -365,6 +368,7 @@ public sealed class LocalJsonRpcHandler(
             "custom-avatars" or
             "pet/read" or
             "custom-avatar/read" or
+            "thread/list" or
             "thread/contextWindow/read" or
             "thread/turns/list" or
             "desktop/continueOnDesktop" or

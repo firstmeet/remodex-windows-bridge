@@ -471,6 +471,16 @@ public sealed class ShellViewModel : ObservableObject
 
     public string SelectedDiagnosticDetail => SelectedDiagnostic?.Detail ?? "";
 
+    public void ReportCommandError(Exception exception)
+    {
+        StartupDiagnostics.WriteException("ShellViewModel.Command", exception);
+        var message = string.IsNullOrWhiteSpace(exception.Message)
+            ? exception.GetType().Name
+            : exception.Message;
+        LastCommandMessage = $"Command failed: {message}";
+        Status = Status with { LastError = message };
+    }
+
     private async Task RunCommandAsync(Func<Task<BridgeCommandResult>> action)
     {
         await RunBusyAsync(async () =>
@@ -493,6 +503,14 @@ public sealed class ShellViewModel : ObservableObject
         {
             IsBusy = true;
             await action();
+        }
+        catch (OperationCanceledException)
+        {
+            LastCommandMessage = "Command canceled.";
+        }
+        catch (Exception ex)
+        {
+            ReportCommandError(ex);
         }
         finally
         {

@@ -84,7 +84,7 @@ public sealed class NativeSecureTransport(
                 var payloadText = ReadString(root, "payloadText");
                 if (!string.IsNullOrWhiteSpace(payloadText))
                 {
-                    onApplicationMessage(payloadText).GetAwaiter().GetResult();
+                    TryWait(onApplicationMessage(payloadText));
                 }
                 return true;
             case "nativePlaintextForTest":
@@ -486,7 +486,7 @@ public sealed class NativeSecureTransport(
             return true;
         }
 
-        onApplicationMessage(payloadText).GetAwaiter().GetResult();
+        TryWait(onApplicationMessage(payloadText));
         return true;
     }
 
@@ -541,8 +541,7 @@ public sealed class NativeSecureTransport(
             sessionId,
             _activeSession.KeyEpoch);
         _activeSession.NextOutboundCounter += 1;
-        sendWireMessage(JsonSerializer.Serialize(envelope)).GetAwaiter().GetResult();
-        return true;
+        return TryWait(sendWireMessage(JsonSerializer.Serialize(envelope)));
     }
 
     private IReadOnlyList<OutboundBufferEntry> ReplayableOutboundEntries(
@@ -755,10 +754,27 @@ public sealed class NativeSecureTransport(
         };
     }
 
-    private static void Send(Func<object, Task> sendControlMessage, object message, CancellationToken cancellationToken)
+    private static bool Send(Func<object, Task> sendControlMessage, object message, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        sendControlMessage(message).GetAwaiter().GetResult();
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        return TryWait(sendControlMessage(message));
+    }
+
+    private static bool TryWait(Task task)
+    {
+        try
+        {
+            task.GetAwaiter().GetResult();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static JsonDocument? TryParseJson(string value)

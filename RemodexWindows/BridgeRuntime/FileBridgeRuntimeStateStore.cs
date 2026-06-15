@@ -9,6 +9,8 @@ namespace RemodexWindows.BridgeRuntime;
 
 public sealed class FileBridgeRuntimeStateStore(string stateDirectory) : IBridgeRuntimeStateStore
 {
+    private const int FileRetryCount = 5;
+    private static readonly TimeSpan FileRetryDelay = TimeSpan.FromMilliseconds(50);
     private readonly object _fileGate = new();
     private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
@@ -31,7 +33,7 @@ public sealed class FileBridgeRuntimeStateStore(string stateDirectory) : IBridge
 
     public void SaveRuntimeStatus(WindowsBridgeRuntimeStatus status)
     {
-        WriteJson(StatusPath, status);
+        TryWriteJson(StatusPath, status);
     }
 
     public WindowsBridgePairingPayload? LoadPairingPayload()
@@ -99,11 +101,21 @@ public sealed class FileBridgeRuntimeStateStore(string stateDirectory) : IBridge
     {
         lock (_fileGate)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            File.AppendAllText(
-                LogPath,
-                $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}",
-                Encoding.UTF8);
+            try
+            {
+                TryWithFileRetries(() =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+                    File.AppendAllText(
+                        LogPath,
+                        $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}",
+                        Encoding.UTF8);
+                });
+            }
+            catch
+            {
+                // Runtime diagnostics are best effort and must not crash the bridge.
+            }
         }
     }
 
@@ -148,7 +160,7 @@ public sealed class FileBridgeRuntimeStateStore(string stateDirectory) : IBridge
                     return default;
                 }
 
-                return JsonSerializer.Deserialize<T>(File.ReadAllText(path, Encoding.UTF8));
+                return JsonSerializer.Deserialize<T>(ReadAllTextWithRetries(path));
             }
             catch (Exception ex)
             {
@@ -163,7 +175,19 @@ public sealed class FileBridgeRuntimeStateStore(string stateDirectory) : IBridge
         lock (_fileGate)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(value, _jsonOptions), Encoding.UTF8);
+            WriteAllTextAtomically(path, JsonSerializer.Serialize(value, _jsonOptions));
+        }
+    }
+
+    private void TryWriteJson<T>(string path, T value)
+    {
+        try
+        {
+            WriteJson(path, value);
+        }
+        catch (Exception ex) when (IsTransientFileException(ex))
+        {
+            AppendLog($"Could not write {Path.GetFileName(path)}: {ex.Message}");
         }
     }
 
@@ -171,11 +195,89 @@ public sealed class FileBridgeRuntimeStateStore(string stateDirectory) : IBridge
     {
         lock (_fileGate)
         {
+            TryWithFileRetries(() =>
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            });
+        }
+    }
+
+    private static string ReadAllTextWithRetries(string path)
+    {
+        return WithFileRetries(() => File.ReadAllText(path, Encoding.UTF8));
+    }
+
+    private static void WriteAllTextAtomically(string path, string value)
+    {
+        TryWithFileRetries(() =>
+        {
+            var directory = Path.GetDirectoryName(path)!;
+            var tempPath = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                File.WriteAllText(tempPath, value, Encoding.UTF8);
+                if (File.Exists(path))
+                {
+                    File.Replace(tempPath, path, null, ignoreMetadataErrors: true);
+                }
+                else
+                {
+                    File.Move(tempPath, path);
+                }
+            }
+            finally
+            {
+                TryDeleteTempFile(tempPath);
+            }
+        });
+    }
+
+    private static void TryDeleteTempFile(string path)
+    {
+        try
+        {
             if (File.Exists(path))
             {
                 File.Delete(path);
             }
         }
+        catch
+        {
+            // Best effort cleanup for a transient write file.
+        }
+    }
+
+    private static void TryWithFileRetries(Action action)
+    {
+        WithFileRetries(
+            () =>
+            {
+                action();
+                return true;
+            });
+    }
+
+    private static T WithFileRetries<T>(Func<T> action)
+    {
+        for (var attempt = 1; ; attempt += 1)
+        {
+            try
+            {
+                return action();
+            }
+            catch (Exception ex) when (IsTransientFileException(ex) && attempt < FileRetryCount)
+            {
+                Thread.Sleep(FileRetryDelay);
+            }
+        }
+    }
+
+    private static bool IsTransientFileException(Exception ex)
+    {
+        return ex is IOException or UnauthorizedAccessException;
     }
 
     private static string CreateToken(int byteCount)

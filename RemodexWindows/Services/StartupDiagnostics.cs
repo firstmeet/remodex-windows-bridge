@@ -10,12 +10,19 @@ internal static class StartupDiagnostics
 
     public static void Write(string message)
     {
-        lock (Gate)
+        try
         {
-            File.AppendAllText(
-                LogPath,
-                $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}",
-                Encoding.UTF8);
+            lock (Gate)
+            {
+                File.AppendAllText(
+                    LogPath,
+                    $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}",
+                    Encoding.UTF8);
+            }
+        }
+        catch
+        {
+            // Diagnostics must never become the reason the app exits.
         }
     }
 

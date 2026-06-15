@@ -35,6 +35,7 @@ bin/
 obj/
 artifacts/
 RemodexWindows.UiTests/artifacts/
+RemodexWindows/codex-app-server-*.exe
 
 # Minified JS bundles (not part of this project)
 /main.js

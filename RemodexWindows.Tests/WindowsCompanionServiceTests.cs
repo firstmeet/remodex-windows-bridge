@@ -497,19 +497,43 @@ public sealed class WindowsCompanionServiceTests : IDisposable
     }
 
     [Fact]
-    public void CodexRuntimeInspectorFindsCodexOnPath()
+    public void CodexRuntimeInspectorReportsLaunchableCommandAfterProbe()
     {
         var codexDirectory = Path.Combine(_root, "bin");
         var codexPath = Path.Combine(codexDirectory, OperatingSystem.IsWindows() ? "codex.cmd" : "codex");
         var inspector = new CodexRuntimeInspector(
             pathProvider: () => codexDirectory,
-            fileExists: path => string.Equals(path, codexPath, StringComparison.OrdinalIgnoreCase));
+            fileExists: path => string.Equals(path, codexPath, StringComparison.OrdinalIgnoreCase),
+            enumerateDirectories: _ => [],
+            enumerateFiles: (_, _) => [],
+            probeCommand: command => command.Command == codexPath
+                ? RemodexWindows.BridgeRuntime.CodexCommandProbeResult.Success()
+                : RemodexWindows.BridgeRuntime.CodexCommandProbeResult.Unavailable("unexpected command"));
 
         var summary = inspector.Inspect(AppSettings.CreateDefault() with { CodexEndpoint = "" });
 
-        Assert.Equal("Found on PATH", summary.State);
-        Assert.Equal(codexPath, summary.Source);
+        Assert.Equal("Launchable", summary.State);
+        Assert.Equal($"{codexPath} app-server", summary.Source);
         Assert.DoesNotContain("node", summary.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void CodexRuntimeInspectorRejectsPathCommandWhenProbeFails()
+    {
+        var codexDirectory = Path.Combine(_root, "bin");
+        var codexPath = Path.Combine(codexDirectory, OperatingSystem.IsWindows() ? "codex.cmd" : "codex");
+        var inspector = new CodexRuntimeInspector(
+            pathProvider: () => codexDirectory,
+            fileExists: path => string.Equals(path, codexPath, StringComparison.OrdinalIgnoreCase),
+            enumerateDirectories: _ => [],
+            enumerateFiles: (_, _) => [],
+            probeCommand: _ => RemodexWindows.BridgeRuntime.CodexCommandProbeResult.Unavailable("Access is denied."));
+
+        var summary = inspector.Inspect(AppSettings.CreateDefault() with { CodexEndpoint = "" });
+
+        Assert.Equal("Unavailable", summary.State);
+        Assert.Contains("Access is denied", summary.Detail);
+        Assert.Contains("configure a Codex app-server endpoint", summary.ActionHint);
     }
 
     [Fact]
@@ -517,11 +541,13 @@ public sealed class WindowsCompanionServiceTests : IDisposable
     {
         var inspector = new CodexRuntimeInspector(
             pathProvider: () => "",
-            fileExists: _ => false);
+            fileExists: _ => false,
+            enumerateDirectories: _ => [],
+            enumerateFiles: (_, _) => []);
 
         var summary = inspector.Inspect(AppSettings.CreateDefault() with { CodexEndpoint = "" });
 
-        Assert.Equal("Not found", summary.State);
+        Assert.Equal("Unavailable", summary.State);
         Assert.Contains("configure a Codex app-server endpoint", summary.ActionHint);
     }
 

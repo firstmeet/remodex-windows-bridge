@@ -148,6 +148,92 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task NativeRuntimeLogsCodexWarningsWithoutErrorLabel()
+    {
+        var stateRoot = Path.Combine(_root, ".remodex-codex-warning");
+        var store = new FileBridgeRuntimeStateStore(stateRoot);
+        var relay = new QueueRelayClient([""]);
+        var codex = new FakeCodexTransport();
+        var host = new NativeBridgeRuntimeHost(
+            store,
+            new FakeRelayClientFactory(relay),
+            new FakeCodexTransportFactory(codex));
+        var config = new WindowsBridgeConfig(
+            stateRoot,
+            "ws://127.0.0.1:9000/relay",
+            null,
+            null,
+            KeepAwakeEnabled: false);
+        var pairing = CreatePairingPayload("session-warning");
+
+        var runTask = host.RunAsync(config, pairing, CancellationToken.None);
+        await Task.Delay(20);
+
+        codex.EmitTransportError("WARNING: proceeding, even though we could not create PATH aliases: operation would block");
+        codex.EmitTransportError("INFO: launching C:\\Program Files\\Remodex\\runtimes\\codex-app-server.exe (Bundled app-server)");
+        codex.EmitTransportError("fatal app-server failure");
+        await runTask;
+
+        var logs = store.ReadLogTail();
+        Assert.Contains(logs, static line => line.Contains("Codex app-server warning: WARNING: proceeding", StringComparison.Ordinal));
+        Assert.Contains(logs, static line => line.Contains("Codex app-server info: INFO: launching", StringComparison.Ordinal));
+        Assert.Contains(logs, static line => line.Contains("Codex app-server error: fatal app-server failure", StringComparison.Ordinal));
+        Assert.DoesNotContain(logs, static line => line.Contains("Codex app-server error: WARNING:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CodexAppServerTransportWritesUtf8ToStandardInput()
+    {
+        var scriptRoot = Path.Combine(_root, "stdio-utf8-probe");
+        Directory.CreateDirectory(scriptRoot);
+        var scriptPath = Path.Combine(scriptRoot, "read-stdin.ps1");
+        var commandPath = Path.Combine(scriptRoot, "read-stdin.cmd");
+        var outputPath = Path.Combine(scriptRoot, "stdin.bin");
+        await File.WriteAllTextAsync(scriptPath, """
+        $stream = [Console]::OpenStandardInput()
+        $bytes = New-Object System.Collections.Generic.List[byte]
+        while ($true) {
+            $value = $stream.ReadByte()
+            if ($value -lt 0) {
+                break
+            }
+
+            [void]$bytes.Add([byte]$value)
+            if ($value -eq 10) {
+                break
+            }
+        }
+
+        [IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'stdin.bin'), $bytes.ToArray())
+        """, Encoding.UTF8);
+        await File.WriteAllTextAsync(commandPath, """
+        @echo off
+        powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0read-stdin.ps1"
+        """, Encoding.ASCII);
+        var resolver = new CodexAppServerCommandResolver(
+            pathProvider: () => "",
+            fileExists: path => string.Equals(path, commandPath, StringComparison.OrdinalIgnoreCase),
+            enumerateDirectories: _ => [],
+            enumerateFiles: (_, _) => [],
+            environmentProvider: name => name == "REMODEX_CODEX_APP_SERVER_COMMAND" ? commandPath : null,
+            probeCommand: _ => CodexCommandProbeResult.Success());
+        await using var transport = new CodexAppServerTransport(resolver);
+        var message = """{"id":"utf8","method":"thread/start","params":{"prompt":"你好🙂"}}""";
+
+        await transport.StartAsync(CancellationToken.None);
+        await transport.SendAsync(message, CancellationToken.None);
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (!File.Exists(outputPath) && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.True(File.Exists(outputPath));
+        Assert.Equal(Encoding.UTF8.GetBytes(message + "\n"), await File.ReadAllBytesAsync(outputPath));
+    }
+
+    [Fact]
     public async Task NativeBridgeControlServiceUsesNativeBridgeWithoutNodeSettings()
     {
         var settingsPath = Path.Combine(_root, "settings.json");
@@ -3256,9 +3342,11 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
         public event EventHandler<string>? MessageReceived;
         public event EventHandler<string>? TransportError
         {
-            add { }
-            remove { }
+            add => _transportError += value;
+            remove => _transportError -= value;
         }
+
+        private event EventHandler<string>? _transportError;
 
         public event EventHandler? Closed
         {
@@ -3281,6 +3369,11 @@ public sealed class NativeBridgeRuntimeTests : IDisposable
             }
 
             return Task.CompletedTask;
+        }
+
+        public void EmitTransportError(string error)
+        {
+            _transportError?.Invoke(this, error);
         }
 
         public ValueTask DisposeAsync()

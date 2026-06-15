@@ -118,7 +118,7 @@ public sealed class NativeBridgeControlService : IBridgeControlService
         var diagnostics = new List<DiagnosticEntry>
         {
             new("Bridge runtime", "Native", "Windows bridge runs inside Remodex; Node.js is not required."),
-            new("Codex app-server", string.IsNullOrWhiteSpace(status.Config?.CodexEndpoint) ? "Local PATH" : "Configured endpoint", string.IsNullOrWhiteSpace(status.Config?.CodexEndpoint) ? "Remodex will start `codex app-server` from PATH. If your Codex install uses an npm shim, that dependency belongs to the Codex install, not the Windows bridge." : "Remodex connects to the configured Codex WebSocket endpoint instead of spawning a local process."),
+            new("Codex app-server", string.IsNullOrWhiteSpace(status.Config?.CodexEndpoint) ? "Bundled/local command" : "Configured endpoint", string.IsNullOrWhiteSpace(status.Config?.CodexEndpoint) ? "Remodex starts the bundled app-server when present, otherwise probes local Codex CLI/App package launch candidates." : "Remodex connects to the configured Codex WebSocket endpoint instead of spawning a local process."),
             new("Connection", status.RuntimeStatus?.State.ToString().ToLowerInvariant() ?? "stopped", status.RuntimeStatus?.LastError ?? "No current error reported."),
             new("Remodex Windows", CurrentVersion(), "Native Windows companion build version."),
             new("Relay config", string.IsNullOrWhiteSpace(status.Config?.RelayUrl) ? "Not configured" : "Configured", string.IsNullOrWhiteSpace(status.Config?.RelayUrl) ? "Set a local relay URL in Settings before pairing from another device." : "Relay URL is configured locally; live session identifiers are not shown."),

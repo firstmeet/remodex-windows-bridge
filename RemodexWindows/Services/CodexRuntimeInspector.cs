@@ -1,18 +1,27 @@
 using RemodexWindows.Models;
+using RemodexWindows.BridgeRuntime;
 
 namespace RemodexWindows.Services;
 
 public sealed class CodexRuntimeInspector
 {
-    private readonly Func<string?> _pathProvider;
-    private readonly Func<string, bool> _fileExists;
+    private readonly CodexAppServerCommandResolver _commandResolver;
 
     public CodexRuntimeInspector(
         Func<string?>? pathProvider = null,
-        Func<string, bool>? fileExists = null)
+        Func<string, bool>? fileExists = null,
+        Func<string, IEnumerable<string>>? enumerateDirectories = null,
+        Func<string, string, IEnumerable<string>>? enumerateFiles = null,
+        Func<string, string?>? environmentProvider = null,
+        Func<CodexAppServerCommand, CodexCommandProbeResult>? probeCommand = null)
     {
-        _pathProvider = pathProvider ?? (() => Environment.GetEnvironmentVariable("PATH"));
-        _fileExists = fileExists ?? File.Exists;
+        _commandResolver = new CodexAppServerCommandResolver(
+            pathProvider,
+            fileExists,
+            enumerateDirectories,
+            enumerateFiles,
+            environmentProvider,
+            probeCommand);
     }
 
     public CodexRuntimeSummary Inspect(AppSettings settings)
@@ -27,47 +36,26 @@ public sealed class CodexRuntimeInspector
                 ActionHint: "Use Settings to change or clear the endpoint.");
         }
 
-        var executable = FindOnPath("codex");
-        if (!string.IsNullOrWhiteSpace(executable))
+        var resolvedCommand = _commandResolver.Resolve();
+        if (resolvedCommand.Command is not null)
         {
             return new CodexRuntimeSummary(
-                State: "Found on PATH",
-                Source: executable,
-                Detail: "Remodex can launch `codex app-server` from PATH when the bridge starts.",
+                State: "Launchable",
+                Source: resolvedCommand.Command.DisplayName,
+                Detail: resolvedCommand.Command.IsStandaloneAppServer
+                    ? $"Remodex verified this standalone app-server can run. Source: {resolvedCommand.Command.Source}."
+                    : $"Remodex verified this command can run `codex app-server`. Source: {resolvedCommand.Command.Source}.",
                 ActionHint: "Start or restart the bridge to use the local Codex runtime.");
         }
 
+        var lastError = resolvedCommand.LastError;
         return new CodexRuntimeSummary(
-            State: "Not found",
-            Source: "PATH",
-            Detail: "No codex executable was found on PATH and no endpoint is configured.",
-            ActionHint: "Install Codex on this Windows user account or configure a Codex app-server endpoint in Settings.");
-    }
-
-    private string FindOnPath(string commandName)
-    {
-        var path = _pathProvider();
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return "";
-        }
-
-        var extensions = OperatingSystem.IsWindows()
-            ? new[] { ".exe", ".cmd", ".bat", "" }
-            : new[] { "" };
-        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            foreach (var extension in extensions)
-            {
-                var candidate = Path.Combine(directory, commandName + extension);
-                if (_fileExists(candidate))
-                {
-                    return candidate;
-                }
-            }
-        }
-
-        return "";
+            State: "Unavailable",
+            Source: "Local Codex command",
+            Detail: string.IsNullOrWhiteSpace(lastError)
+                ? "No launchable Codex app-server command was found."
+                : $"No launchable Codex app-server command was found. {lastError}",
+            ActionHint: "Install a build that includes the bundled app-server, set REMODEX_CODEX_APP_SERVER_COMMAND, or configure a Codex app-server endpoint in Settings.");
     }
 
     private static string FirstNonEmpty(params string?[] values)

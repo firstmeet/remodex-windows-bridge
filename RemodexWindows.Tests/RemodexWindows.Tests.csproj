@@ -15,6 +15,7 @@
     <Compile Include="..\RemodexWindows\Models\CodexRuntimeSummary.cs" Link="Production\CodexRuntimeSummary.cs" />
     <Compile Include="..\RemodexWindows\Models\SettingsValidationResult.cs" Link="Production\SettingsValidationResult.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\FileBridgeRuntimeStateStore.cs" Link="Production\BridgeRuntime\FileBridgeRuntimeStateStore.cs" />
+    <Compile Include="..\RemodexWindows\BridgeRuntime\CodexAppServerCommandResolver.cs" Link="Production\BridgeRuntime\CodexAppServerCommandResolver.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\CodexAppServerTransport.cs" Link="Production\BridgeRuntime\CodexAppServerTransport.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\CodexRequestClient.cs" Link="Production\BridgeRuntime\CodexRequestClient.cs" />
     <Compile Include="..\RemodexWindows\BridgeRuntime\LocalJsonRpcHandler.cs" Link="Production\BridgeRuntime\LocalJsonRpcHandler.cs" />

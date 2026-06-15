@@ -17,8 +17,10 @@ public sealed class CodexAppServerTransportFactory(string? endpoint = null) : IC
     }
 }
 
-public sealed class CodexAppServerTransport : ICodexTransport
+public sealed class CodexAppServerTransport(CodexAppServerCommandResolver? commandResolver = null) : ICodexTransport
 {
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    private readonly CodexAppServerCommandResolver _commandResolver = commandResolver ?? new CodexAppServerCommandResolver();
     private Process? _process;
     private CancellationTokenSource? _readerCts;
 
@@ -33,21 +35,27 @@ public sealed class CodexAppServerTransport : ICodexTransport
             return Task.CompletedTask;
         }
 
-        var startInfo = new ProcessStartInfo
+        var resolvedCommand = _commandResolver.Resolve();
+        if (resolvedCommand.Command is null)
         {
-            FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            CreateNoWindow = true,
-        };
-        startInfo.ArgumentList.Add("/d");
-        startInfo.ArgumentList.Add("/c");
-        startInfo.ArgumentList.Add("codex app-server");
+            var suffix = string.IsNullOrWhiteSpace(resolvedCommand.LastError)
+                ? ""
+                : $" Last probe error: {resolvedCommand.LastError}";
+            throw new InvalidOperationException($"Could not find a launchable Codex app-server command.{suffix}");
+        }
 
+        var startInfo = resolvedCommand.Command.IsStandaloneAppServer
+            ? resolvedCommand.Command.CreateStartInfo()
+            : resolvedCommand.Command.CreateStartInfo("app-server");
+        startInfo.RedirectStandardInput = true;
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
+        startInfo.StandardInputEncoding = Utf8NoBom;
+        startInfo.StandardOutputEncoding = Utf8NoBom;
+        startInfo.StandardErrorEncoding = Utf8NoBom;
+        startInfo.CreateNoWindow = true;
+
+        TransportError?.Invoke(this, $"INFO: launching {resolvedCommand.Command.DisplayName} ({resolvedCommand.Command.Source})");
         _process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Codex app-server.");
         _readerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _ = Task.Run(() => ReadStdoutAsync(_readerCts.Token), CancellationToken.None);
@@ -63,8 +71,9 @@ public sealed class CodexAppServerTransport : ICodexTransport
             return;
         }
 
-        await _process.StandardInput.WriteLineAsync(message.AsMemory(), cancellationToken);
-        await _process.StandardInput.FlushAsync(cancellationToken);
+        var bytes = Utf8NoBom.GetBytes(message + "\n");
+        await _process.StandardInput.BaseStream.WriteAsync(bytes.AsMemory(), cancellationToken);
+        await _process.StandardInput.BaseStream.FlushAsync(cancellationToken);
     }
 
     public async ValueTask DisposeAsync()

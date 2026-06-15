@@ -39,7 +39,7 @@
                         </Grid>
                         <TextBlock Text="The Windows bridge runs inside Remodex. Node.js and phodex-bridge scripts are not required for the Windows companion." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBox Header="Codex app-server endpoint" PlaceholderText="ws://127.0.0.1:8080" Text="{Binding CodexEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Codex app-server endpoint" />
-                        <TextBlock Text="Leave this empty to let Remodex start the local codex app-server from your PATH." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="Leave this empty to use the bundled app-server. Advanced users can point Remodex at an existing ws:// or wss:// app-server endpoint." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <ToggleSwitch Header="Open bridge when Remodex starts" IsOn="{Binding StartBridgeInForeground, Mode=TwoWay}" AutomationProperties.Name="Open bridge when Remodex starts" />
                         <ToggleSwitch Header="Keep Windows awake while bridge is running" IsOn="{Binding KeepAwakeEnabled, Mode=TwoWay}" AutomationProperties.Name="Keep Windows awake while bridge is running" />
                         <ToggleSwitch Header="Automatically refresh local status" IsOn="{Binding AutoRefreshEnabled, Mode=TwoWay}" AutomationProperties.Name="Automatically refresh local status" />

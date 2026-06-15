@@ -73,14 +73,6 @@ public sealed class NativeBridgeRuntimeHost
                 ProcessId: Environment.ProcessId,
                 SessionId: pairing.SessionId,
                 UpdatedAt: _now()));
-            await relay.ConnectAsync(relayUri, BuildRelayHeaders(pairing), cancellationToken);
-            await codex.StartAsync(cancellationToken);
-            _stateStore.SaveRuntimeStatus(new WindowsBridgeRuntimeStatus(
-                WindowsBridgeConnectionState.Connected,
-                ProcessId: Environment.ProcessId,
-                SessionId: pairing.SessionId,
-                UpdatedAt: _now()));
-            _stateStore.AppendLog($"Connected native Windows bridge relay at {RedactRelayUri(relayUri)}.");
             secureTransport.BindLiveSendWireMessage(message => relay.SendTextAsync(message, cancellationToken));
             codex.MessageReceived += async (_, payloadText) =>
             {
@@ -102,8 +94,17 @@ public sealed class NativeBridgeRuntimeHost
             };
             codex.TransportError += (_, error) =>
             {
-                _stateStore.AppendLog($"Codex app-server error: {error}");
+                var level = ClassifyCodexTransportLogLevel(error);
+                _stateStore.AppendLog($"Codex app-server {level}: {error}");
             };
+            await relay.ConnectAsync(relayUri, BuildRelayHeaders(pairing), cancellationToken);
+            await codex.StartAsync(cancellationToken);
+            _stateStore.SaveRuntimeStatus(new WindowsBridgeRuntimeStatus(
+                WindowsBridgeConnectionState.Connected,
+                ProcessId: Environment.ProcessId,
+                SessionId: pairing.SessionId,
+                UpdatedAt: _now()));
+            _stateStore.AppendLog($"Connected native Windows bridge relay at {RedactRelayUri(relayUri)}.");
 
             while (!cancellationToken.IsCancellationRequested)
             {
@@ -149,6 +150,24 @@ public sealed class NativeBridgeRuntimeHost
     {
         var trimmedRelay = relayUrl.TrimEnd('/');
         return new Uri($"{trimmedRelay}/{Uri.EscapeDataString(sessionId)}");
+    }
+
+    private static string ClassifyCodexTransportLogLevel(string message)
+    {
+        if (message.StartsWith("INFO:", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("\"level\":\"INFO\"", StringComparison.OrdinalIgnoreCase))
+        {
+            return "info";
+        }
+
+        if (message.StartsWith("WARNING:", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("\"level\":\"WARN\"", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("\"level\":\"WARNING\"", StringComparison.OrdinalIgnoreCase))
+        {
+            return "warning";
+        }
+
+        return "error";
     }
 
     private static IReadOnlyDictionary<string, string> BuildRelayHeaders(WindowsBridgePairingPayload pairing)
